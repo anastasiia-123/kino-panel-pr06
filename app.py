@@ -222,6 +222,82 @@ with tab_grafiky:
         else:
             fig, ax = plt.subplots()
             ax.hist(df_s["viewers"], bins=20)
+
+            from enum import Enum
+from pydantic import BaseModel, Field
+from google import genai
+import streamlit as st
+
+MODEL_AI = "gemini-3.1-flash-lite"
+
+@st.cache_resource
+def klijent():
+    return genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
+
+class Tonalnist(str, Enum):
+    POZYTYVNYI = "позитивний"
+    NEITRALNYI = "нейтральний"
+    NEHATYVNYI = "негативний"
+
+class Rekomendacia(str, Enum):
+    RADZHU = "раджу"
+    NE_RADZHU = "не раджу"
+    VAZHKO_SKAZATY = "важко сказати"
+
+class MoyiAnalizVidhuku(BaseModel):
+    pidstava: str = Field(description="дослівна цитата з відгуку, на якій ґрунтується висновок")
+    tonalnist: Tonalnist
+    rekomendacia: Rekomendacia = Field(description="що автор радить читачеві: раджу, не раджу або важко сказати")
+    minusy: list[str] = Field(
+        default_factory=list,
+        max_length=4,
+        description="недоліки, названі у відгуку (до 4 штук); порожній список, якщо їх немає"
+    )
+    ocinka: int | None = Field(
+        default=None,
+        ge=1,
+        le=10,
+        description="оцінка 1-10, якщо вона названа в тексті; інакше null"
+    )
+
+SYSTEM_AI = """Ти аналітик відгуків про фільми. Працюєш українською.
+Спирайся тільки на текст відгуку. Якщо оцінки в тексті немає — поверни null.
+Жодних пояснень поза полями схеми."""
+
+def miy_analiz(text: str) -> MoyiAnalizVidhuku | None:
+    try:
+        resp = klijent().models.generate_content(
+            model=MODEL_AI,
+            contents=f"Відгук про фільм:\n{text}",
+            config={
+                "system_instruction": SYSTEM_AI,
+                "response_mime_type": "application/json",
+                "response_schema": MoyiAnalizVidhuku,
+                "temperature": 0.0,
+                "max_output_tokens": 500,
+            },
+        )
+        return resp.parsed
+    except Exception:
+        return None
+
+st.divider()
+st.subheader("Аналіз відгуку про фільм")
+with st.form("vidhuk"):
+    text = st.text_area("Ваш відгук про фільм")
+    nadislano = st.form_submit_button("Розібрати")
+
+if nadislano and text.strip():
+    r = miy_analiz(text)
+    if r is None:
+        st.warning("Не вдалося отримати відповідь від сервісу аналізу.")
+    else:
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Тональність", r.tonalnist.value)
+        c2.metric("Рекомендація", r.rekomendacia.value)
+        c3.metric("Оцінка", f"{r.ocinka}/10" if r.ocinka is not None else "Не вказано")
+        st.info(f"**Підстава (цитата):** {r.pidstava}")
+        st.write("**Недоліки:**", ", ".join(r.minusy) if r.minusy else "не виявлено")
             ax.set_xlabel("Глядачів за перегляд")
             ax.set_ylabel("Кількість переглядів")
             st.pyplot(fig)
