@@ -298,7 +298,3 @@ if nadislano and text.strip():
         c3.metric("Оцінка", f"{r.ocinka}/10" if r.ocinka is not None else "Не вказано")
         st.info(f"**Підстава (цитата):** {r.pidstava}")
         st.write("**Недоліки:**", ", ".join(r.minusy) if r.minusy else "не виявлено")
-            ax.set_xlabel("Глядачів за перегляд")
-            ax.set_ylabel("Кількість переглядів")
-            st.pyplot(fig)
-            plt.close(fig)
